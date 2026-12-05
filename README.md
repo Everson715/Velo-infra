@@ -1,56 +1,60 @@
-# Velo Infrastructure (Velo-infra)
+# VELO — Infraestrutura, API Gateway & Orquestração (`Velo-infra`)
 
-Centralized infrastructure configuration for the "Velo" project, using a Multi-repo and Polyglot architecture.
+Repositório central de infraestrutura, roteamento perimetral (API Gateway Nginx), isolamento de redes, bancos de dados dedicados (*Database per Service*) e testes E2E do ecossistema **VELO**.
 
-## Overview
+## Arquitetura de Redes e Containers
 
-This repository provides the core DevOps infrastructure to run the entire Velo ecosystem locally using Docker Compose. It provisions a shared PostgreSQL instance, sets up databases for each microservice, and implements an Nginx API Gateway to route traffic to the appropriate service.
+O [docker-compose.yml](./docker-compose.yml) sobe **12 containers** coordenados com `healthcheck` e `depends_on: condition: service_healthy`, distribuídos em **3 redes Docker isoladas**:
 
-## Architecture & Microservices
+- **`public-net`**: expõe **exclusivamente** o `nginx-gateway` (único ponto de entrada na porta `80`, configurável via `GATEWAY_PORT`).
+- **`internal-net`**: tráfego privado REST/WS entre o Gateway e os 5 microsserviços.
+- **`db-net` (`internal: true`)**: rede estritamente isolada contendo os **5 servidores PostgreSQL dedicados** (`velo-postgres-identity`, `velo-postgres-trips`, `velo-postgres-tracking`, `velo-postgres-payments`, `velo-postgres-reviews`) e o **Redis dedicado** (`velo-redis-telemetry`). Nenhuma porta de banco ou microsserviço é publicada no host.
 
-The application comprises 5 independent microservices located in sibling repositories:
+## Microsserviços Orquestrados
 
-- **Identity & Driver Service** (`Velo-identity-driver-service`) - PHP/Laravel (Port 8000)
-- **Trip Matching Service** (`Velo-trip-matching-service`) - Node.js/NestJS (Port 3000)
-- **Tracking & Telemetry Service** (`Velo-tracking-telemetry-service`) - Node.js/Fastify (Port 3001)
-- **Review & Rating Service** (`Velo-review-rating-service`) - Node.js/NestJS (Port 3002)
-- **Payment & Finance Service** (`Velo-payment-finance-service`) - Java/Spring Boot (Port 8080)
+| Serviço | Stack | Banco Dedicado | Validação JWT | Prefixo no Gateway |
+|---|---|---|---|---|
+| `identity-driver` | PHP 8.4 / Laravel 13 | `velo-postgres-identity` | IdP RS256 + JWKS + Blacklist | `/api/v1/{auth,users,drivers,me}` |
+| `trip-matching` | Node 20 / NestJS 10 / Prisma | `velo-postgres-trips` | Assíncrona via JWKS (`/auth/certs`) | `/api/v1/{match,trips,pricing,routes,estimates}` |
+| `tracking-telemetry-service` | Node 20 / Fastify 5 / WS | `velo-postgres-tracking` + `velo-redis-telemetry` | RS256 + `iss`/`aud` | `/api/v1/{tracking,telemetry}` (REST + WS) |
+| `payment-finance-service` | Java 17 / Spring Boot 3.2 | `velo-postgres-payments` | Síncrona via `/auth/verify` (blacklist em tempo real) | `/api/v1/{payments,wallets,transactions}` |
+| `review-rating-service` | Node 20 / NestJS 11 / TypeORM | `velo-postgres-reviews` | Assíncrona via JWKS (`/auth/certs`) | `/api/v1/{reviews,ratings,reports}` |
 
-## API Gateway Routing
+## Recursos do API Gateway (`nginx/nginx.conf`)
+- **Logs estruturados em JSON** (`json_combined`) com propagação e retorno do header `X-Correlation-ID`.
+- **Bloqueio perimetral (`403`)** dos endpoints internos `/api/v1/auth/verify` e `/api/v1/auth/public-key` (acessíveis apenas pela `internal-net`).
+- **Rate limit** em `POST /api/v1/auth/login` (`limit_req_zone`), headers de segurança (`X-Content-Type-Options`, `X-Frame-Options`, `server_tokens off`) e suporte a **WebSocket** (`Upgrade`/`Connection`) para `/api/v1/tracking/stream/*`.
 
-All external traffic should go through the Nginx API Gateway (running on port `80`). It routes requests based on the following rules:
+## Como Subir o Ecossistema
 
-- `/api/v1/auth/*`, `/api/v1/users/*`, `/api/v1/me/*` → Identity Service
-- `/api/v1/routes/*`, `/api/v1/estimates/*`, `/api/v1/pricing/*`, `/api/v1/match/*` → Trip Matching Service
-- `/api/v1/tracking/*` → Tracking Telemetry Service *(Includes WebSocket Support)*
-- `/api/v1/payments/*` → Payment Finance Service
-- `/api/v1/reviews/*` → Review Rating Service
+```bash
+# Opcional: copie .env.example para .env e ajuste variáveis (ex.: GATEWAY_PORT)
+cp .env.example .env
 
-## Prerequisites
+# Build e inicialização coordenada de todos os 12 containers
+docker compose up -d --build
 
-- Docker
-- Docker Compose
-- Ensure all 5 service repositories are cloned in the same parent directory alongside `Velo-infra`.
+# Verificar saúde de todos os containers
+docker compose ps
 
-## Getting Started
+# Healthcheck do Gateway
+curl http://localhost/health
+```
 
-1. **Clone all repositories**
-   ```bash
-   git clone <repo-url>/Velo-infra
-   git clone <repo-url>/Velo-identity-driver-service
-   git clone <repo-url>/Velo-trip-matching-service
-   git clone <repo-url>/Velo-tracking-telemetry-service
-   git clone <repo-url>/Velo-review-rating-service
-   git clone <repo-url>/Velo-payment-finance-service
-   ```
+> Caso a porta `80` já esteja em uso no host, suba com: `GATEWAY_PORT=8088 docker compose up -d`
 
-2. **Start the infrastructure**
-   Navigate to the `Velo-infra` directory and start Docker Compose:
-   ```bash
-   cd Velo-infra
-   docker compose up --build
-   ```
+## Contas Seeded (Ambiente de Demo)
+Criadas automaticamente no boot do `identity-driver`:
+- **Admin:** `admin@velo.com` / `Password123!`
+- **Motorista:** `driver@velo.com` / `Password123!`
+- **Passageiro:** `passenger@velo.com` / `Password123!`
 
-3. **Verify**
-   - The API Gateway will be available at `http://localhost/`
-   - PostgreSQL will be running on `localhost:5432` with pre-created databases for each service (`velo_identity`, `velo_trips`, `velo_tracking`, `velo_reviews`, `velo_payments`).
+## Testes E2E (Gateway → Microsserviços)
+
+```bash
+cd e2e-tests
+npm install
+GATEWAY_URL=http://localhost npm test
+# ou GATEWAY_URL=http://localhost:8088 npm test
+```
+Cobre autenticação RS256, claims JWT (`sub`, `iss`, `aud`, `exp`, `jti`, `roles`), RBAC (`401`/`403`), IDOR (`403`), máquina de estados da corrida, lock otimista (`409`), telemetria geoespacial, captura idempotente de pagamentos e moderação de avaliações.
