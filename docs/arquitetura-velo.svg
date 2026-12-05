@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 680" width="1240" height="680" font-family="DejaVu Sans, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1e293b"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706"/>
+    </marker>
+  </defs>
+
+  <rect width="1240" height="680" fill="#f8fafc" rx="12"/>
+  <text x="620" y="34" text-anchor="middle" font-size="20" font-weight="bold" fill="#0f172a">Arquitetura de Integração, Segurança Híbrida (JWT/JWKS) e Redes Isoladas — Ecossistema VELO</text>
+
+  <!-- 01. PUBLIC-NET -->
+  <rect x="24" y="54" width="230" height="535" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+  <rect x="24" y="54" width="230" height="32" rx="10" fill="#0f172a"/>
+  <text x="139" y="75" text-anchor="middle" font-size="12" font-weight="bold" fill="#ffffff">01. PUBLIC-NET (Perímetro)</text>
+
+  <rect x="44" y="110" width="190" height="105" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.2"/>
+  <text x="139" y="135" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f172a">VELO-MOBILE-APP</text>
+  <text x="139" y="154" text-anchor="middle" font-size="10.5" fill="#334155">React Native 0.86 / Expo 57</text>
+  <text x="139" y="172" text-anchor="middle" font-size="10" fill="#475569">expo-secure-store (JWT + Refresh)</text>
+  <text x="139" y="190" text-anchor="middle" font-size="10" fill="#475569">REST + WebSocket + Auto Refresh</text>
+
+  <line x1="139" y1="215" x2="139" y2="278" stroke="#1e293b" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="148" y="252" font-size="10" fill="#334155">HTTP / WS (:80)</text>
+
+  <rect x="44" y="282" width="190" height="190" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.8"/>
+  <text x="139" y="307" text-anchor="middle" font-size="13" font-weight="bold" fill="#1e3a8a">API GATEWAY</text>
+  <text x="139" y="325" text-anchor="middle" font-size="10.5" fill="#1e40af">Nginx 1.25 (velo-nginx :80)</text>
+  <text x="139" y="348" text-anchor="middle" font-size="10" fill="#334155">• Ponto único de entrada</text>
+  <text x="139" y="366" text-anchor="middle" font-size="10" fill="#334155">• Rate Limit em /auth/login</text>
+  <text x="139" y="384" text-anchor="middle" font-size="10" fill="#334155">• Bloqueia /auth/verify (403)</text>
+  <text x="139" y="402" text-anchor="middle" font-size="10" fill="#334155">• Upgrade WebSocket (600s)</text>
+  <text x="139" y="420" text-anchor="middle" font-size="10" fill="#334155">• Logs JSON + Correlation-ID</text>
+  <text x="139" y="438" text-anchor="middle" font-size="10" fill="#334155">• CORS + Security Headers</text>
+  <text x="139" y="458" text-anchor="middle" font-size="9.5" font-style="italic" fill="#1e40af">Redes: public-net + internal-net</text>
+
+  <!-- 02. INTERNAL-NET -->
+  <rect x="278" y="54" width="600" height="535" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+  <rect x="278" y="54" width="600" height="32" rx="10" fill="#1e293b"/>
+  <text x="578" y="75" text-anchor="middle" font-size="12" font-weight="bold" fill="#ffffff">02. INTERNAL-NET (Microsserviços — Sem Portas Expostas ao Host)</text>
+
+  <!-- Identity -->
+  <rect x="302" y="102" width="250" height="125" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+  <text x="427" y="123" text-anchor="middle" font-size="12" font-weight="bold" fill="#78350f">IDENTITY-DRIVER-SERVICE (:8000)</text>
+  <text x="427" y="140" text-anchor="middle" font-size="10" fill="#92400e">PHP 8.4 / Laravel 13 · Argon2id · USER www-data</text>
+  <text x="427" y="158" text-anchor="middle" font-size="9.5" fill="#451a03">IdP RS256: sub, iss, aud, exp, jti, roles</text>
+  <text x="427" y="174" text-anchor="middle" font-size="9.5" fill="#451a03">• GET /api/v1/auth/certs (JWKS Público)</text>
+  <text x="427" y="190" text-anchor="middle" font-size="9.5" fill="#451a03">• GET /api/v1/auth/verify (Síncrono + Blacklist)</text>
+  <text x="427" y="206" text-anchor="middle" font-size="9.5" fill="#451a03">• Refresh Rotation + RBAC ADMIN /approve</text>
+
+  <!-- Trip Matching -->
+  <rect x="302" y="244" width="250" height="100" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="1.3"/>
+  <text x="427" y="265" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">TRIP-MATCHING-SERVICE (:3000)</text>
+  <text x="427" y="282" text-anchor="middle" font-size="10" fill="#475569">NestJS 10 / TypeScript / Prisma · USER node</text>
+  <text x="427" y="300" text-anchor="middle" font-size="9.5" fill="#1e293b">Validação Assíncrona JWKS (iss + aud + RS256)</text>
+  <text x="427" y="316" text-anchor="middle" font-size="9.5" fill="#1e293b">Máquina de Estados · CAS Lock (409) · IDOR (403)</text>
+  <text x="427" y="332" text-anchor="middle" font-size="9.5" fill="#1e293b">Aciona /payments/capture ao concluir viagem</text>
+
+  <!-- Tracking -->
+  <rect x="302" y="360" width="250" height="95" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="1.3"/>
+  <text x="427" y="381" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">TRACKING-TELEMETRY (:3003)</text>
+  <text x="427" y="398" text-anchor="middle" font-size="10" fill="#475569">Fastify 5 / TypeScript / WS · Pino JSON</text>
+  <text x="427" y="416" text-anchor="middle" font-size="9.5" fill="#1e293b">Validação RS256 (Public Key + iss/aud)</text>
+  <text x="427" y="432" text-anchor="middle" font-size="9.5" fill="#1e293b">WS Driver/Passenger · Redis GEO · RN-001 GPS</text>
+
+  <!-- Payment -->
+  <rect x="606" y="244" width="250" height="100" rx="8" fill="#ecfdf5" stroke="#047857" stroke-width="1.4"/>
+  <text x="731" y="265" text-anchor="middle" font-size="12" font-weight="bold" fill="#065f46">PAYMENT-FINANCE (:8080)</text>
+  <text x="731" y="282" text-anchor="middle" font-size="10" fill="#047857">Java 17 / Spring Boot 3.2 · Logs JSON</text>
+  <text x="731" y="300" text-anchor="middle" font-size="9.5" fill="#064e3b">Validação Síncrona /auth/verify (Blacklist)</text>
+  <text x="731" y="316" text-anchor="middle" font-size="9.5" fill="#064e3b">Capture Idempotente (X-Idempotency-Key)</text>
+  <text x="731" y="332" text-anchor="middle" font-size="9.5" fill="#064e3b">Saque com PESSIMISTIC_WRITE · IDOR (403)</text>
+
+  <!-- Review -->
+  <rect x="606" y="360" width="250" height="95" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="1.3"/>
+  <text x="731" y="381" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">REVIEW-RATING (:3004)</text>
+  <text x="731" y="398" text-anchor="middle" font-size="10" fill="#475569">NestJS 11 / TypeScript / TypeORM · USER node</text>
+  <text x="731" y="416" text-anchor="middle" font-size="9.5" fill="#1e293b">Validação Assíncrona JWKS (node:crypto RS256)</text>
+  <text x="731" y="432" text-anchor="middle" font-size="9.5" fill="#1e293b">Cache isolado · IDOR Report (403) · Moderação ADMIN</text>
+
+  <!-- Zero Trust Banner -->
+  <rect x="302" y="478" width="554" height="92" rx="8" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="579" y="501" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">Governança Descentralizada (RBAC &amp; IDOR) + Validação Híbrida de Tokens</text>
+  <text x="579" y="521" text-anchor="middle" font-size="10" fill="#334155">• Assíncrona (JWKS / Public Key): trip-matching, tracking-telemetry e review-rating validam RS256 localmente em memória.</text>
+  <text x="579" y="538" text-anchor="middle" font-size="10" fill="#334155">• Síncrona (/auth/verify): payment-finance consulta o IAM em tempo real garantindo revogação imediata contra Blacklist.</text>
+  <text x="579" y="555" text-anchor="middle" font-size="10" fill="#334155">• Todo serviço retorna HTTP 401 (ausente/adulterado/revogado) e HTTP 403 (papel sem permissão ou violação IDOR).</text>
+
+  <!-- Gateway to Internal arrows -->
+  <line x1="234" y1="320" x2="298" y2="165" stroke="#1e293b" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <line x1="234" y1="350" x2="298" y2="294" stroke="#1e293b" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <line x1="234" y1="385" x2="298" y2="405" stroke="#1e293b" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+  <!-- Internal Security Arrows -->
+  <line x1="427" y1="244" x2="427" y2="230" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arrowBlue)"/>
+  <line x1="731" y1="244" x2="555" y2="175" stroke="#d97706" stroke-width="1.8" marker-end="url(#arrowAmber)"/>
+  <text x="665" y="195" font-size="9.5" font-weight="bold" fill="#b45309">GET /auth/verify (síncrono)</text>
+  <line x1="552" y1="294" x2="603" y2="294" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="577" y="286" text-anchor="middle" font-size="8.5" fill="#334155">capture</text>
+
+  <!-- 03. DB-NET -->
+  <rect x="902" y="54" width="314" height="535" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+  <rect x="902" y="54" width="314" height="32" rx="10" fill="#0f172a"/>
+  <text x="1059" y="75" text-anchor="middle" font-size="12" font-weight="bold" fill="#ffffff">03. DB-NET (internal: true — Isolado)</text>
+
+  <rect x="922" y="102" width="274" height="72" rx="7" fill="#f8fafc" stroke="#64748b"/>
+  <text x="1059" y="123" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">velo-postgres-identity</text>
+  <text x="1059" y="140" text-anchor="middle" font-size="9.5" fill="#475569">DB: velo_identity · User: velo_identity_user</text>
+  <text x="1059" y="156" text-anchor="middle" font-size="9.5" fill="#475569">users · drivers · vehicles · refresh_tokens · cache</text>
+
+  <rect x="922" y="188" width="274" height="72" rx="7" fill="#f8fafc" stroke="#64748b"/>
+  <text x="1059" y="209" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">velo-postgres-trips</text>
+  <text x="1059" y="226" text-anchor="middle" font-size="9.5" fill="#475569">DB: velo_trips · User: velo_trips_user</text>
+  <text x="1059" y="242" text-anchor="middle" font-size="9.5" fill="#475569">Trip · PricingZone (Prisma Migrations)</text>
+
+  <rect x="922" y="274" width="274" height="92" rx="7" fill="#f8fafc" stroke="#64748b"/>
+  <text x="1059" y="295" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">velo-postgres-tracking + Redis 7</text>
+  <text x="1059" y="312" text-anchor="middle" font-size="9.5" fill="#475569">DB: velo_tracking · User: velo_tracking_user</text>
+  <text x="1059" y="328" text-anchor="middle" font-size="9.5" fill="#475569">trip_breadcrumbs · telemetry_events · trip_contexts</text>
+  <text x="1059" y="346" text-anchor="middle" font-size="9.5" fill="#0369a1">velo-redis-telemetry (GEO + Pub/Sub dedicado)</text>
+
+  <rect x="922" y="380" width="274" height="72" rx="7" fill="#f8fafc" stroke="#64748b"/>
+  <text x="1059" y="401" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">velo-postgres-payments</text>
+  <text x="1059" y="418" text-anchor="middle" font-size="9.5" fill="#475569">DB: velo_payments · User: velo_payments_user</text>
+  <text x="1059" y="434" text-anchor="middle" font-size="9.5" fill="#475569">transactions · payment_methods · wallets</text>
+
+  <rect x="922" y="466" width="274" height="72" rx="7" fill="#f8fafc" stroke="#64748b"/>
+  <text x="1059" y="487" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">velo-postgres-reviews</text>
+  <text x="1059" y="504" text-anchor="middle" font-size="9.5" fill="#475569">DB: velo_reviews · User: velo_reviews_user</text>
+  <text x="1059" y="520" text-anchor="middle" font-size="9.5" fill="#475569">reviews · reports (TypeORM)</text>
+
+  <text x="1059" y="570" text-anchor="middle" font-size="9.5" font-style="italic" fill="#64748b">Portas 5432 / 6379 inacessíveis fora da db-net</text>
+
+  <!-- Legend -->
+  <rect x="24" y="608" width="1192" height="52" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="44" y="638" font-size="11" font-weight="bold" fill="#0f172a">LEGENDA:</text>
+  <line x1="120" y1="634" x2="155" y2="634" stroke="#1e293b" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="165" y="638" font-size="10.5" fill="#334155">Fluxo REST / WebSocket via Gateway ou RPC interno</text>
+  <line x1="470" y1="634" x2="505" y2="634" stroke="#2563eb" stroke-width="2" stroke-dasharray="4,3" marker-end="url(#arrowBlue)"/>
+  <text x="515" y="638" font-size="10.5" fill="#334155">Validação Assíncrona RS256 via JWKS (/auth/certs)</text>
+  <line x1="825" y1="634" x2="860" y2="634" stroke="#d97706" stroke-width="2" marker-end="url(#arrowAmber)"/>
+  <text x="870" y="638" font-size="10.5" fill="#334155">Validação Síncrona em Tempo Real (/auth/verify + Blacklist)</text>
+</svg>
