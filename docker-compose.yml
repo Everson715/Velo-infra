@@ -99,6 +99,26 @@ services:
     networks:
       - db-net
 
+  # 6. Banco do Review & Rating Service
+  velo-postgres-reviews:
+    image: postgres:15-alpine
+    container_name: velo-postgres-reviews
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${REVIEWS_DB_USER:-velo_reviews_user}
+      POSTGRES_PASSWORD: ${REVIEWS_DB_PASSWORD:-velo_reviews_pass}
+      POSTGRES_DB: ${REVIEWS_DB_NAME:-velo_reviews}
+    volumes:
+      - velo-reviews-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    networks:
+      - db-net
+
   # ==========================================
   # MICROSSERVIÇOS DA APLICAÇÃO (internal-net + db-net)
   # ==========================================
@@ -236,6 +256,39 @@ services:
       - internal-net
       - db-net
 
+  # 5. Review & Rating Service (NestJS / TypeScript / TypeORM)
+  review-rating-service:
+    build:
+      context: ../Velo-review-rating-service
+      dockerfile: Dockerfile
+    container_name: velo-review-rating
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3004
+      DB_HOST: velo-postgres-reviews
+      DB_PORT: 5432
+      DB_NAME: ${REVIEWS_DB_NAME:-velo_reviews}
+      DB_USERNAME: ${REVIEWS_DB_USER:-velo_reviews_user}
+      DB_PASSWORD: ${REVIEWS_DB_PASSWORD:-velo_reviews_pass}
+      JWKS_URI: http://identity-driver:8000/api/v1/auth/certs
+      JWT_ISSUER: ${JWT_ISSUER:-velo-identity}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-velo-ecosystem}
+    depends_on:
+      velo-postgres-reviews:
+        condition: service_healthy
+      identity-driver:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3004/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - internal-net
+      - db-net
+
   # ==========================================
   # API GATEWAY PERIMETRAL (public-net + internal-net)
   # ==========================================
@@ -257,6 +310,8 @@ services:
         condition: service_started
       payment-finance-service:
         condition: service_started
+      review-rating-service:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/health || exit 1"]
       interval: 10s
@@ -273,6 +328,7 @@ volumes:
   velo-tracking-db-data:
   velo-telemetry-cache-data:
   velo-payments-db-data:
+  velo-reviews-db-data:
 
 networks:
   public-net:
