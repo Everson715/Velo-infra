@@ -1,195 +1,284 @@
-version: '3.8'
-
 services:
-  # 1. Banco do Identity Driver
+  # ==========================================
+  # BANCOS DE DADOS ISOLADOS (Database per Service - db-net)
+  # ==========================================
+
+  # 1. Banco do Identity & Driver Service
   velo-postgres-identity:
     image: postgres:15-alpine
     container_name: velo-postgres-identity
-    ports:
-      - "5432:5432"
+    restart: unless-stopped
     environment:
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=password
-      - POSTGRES_DB=velo_identity
+      POSTGRES_USER: ${IDENTITY_DB_USER:-velo_identity_user}
+      POSTGRES_PASSWORD: ${IDENTITY_DB_PASSWORD:-velo_identity_pass}
+      POSTGRES_DB: ${IDENTITY_DB_NAME:-velo_identity}
     volumes:
       - velo-identity-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
     networks:
-      - velo-network
+      - db-net
 
-  # 2. Banco do Trip Matching
+  # 2. Banco do Trip Matching Service
   velo-postgres-trips:
     image: postgres:15-alpine
     container_name: velo-postgres-trips
-    ports:
-      - "5433:5432"
+    restart: unless-stopped
     environment:
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=password
-      - POSTGRES_DB=velo_trips
+      POSTGRES_USER: ${TRIPS_DB_USER:-velo_trips_user}
+      POSTGRES_PASSWORD: ${TRIPS_DB_PASSWORD:-velo_trips_pass}
+      POSTGRES_DB: ${TRIPS_DB_NAME:-velo_trips}
     volumes:
       - velo-trips-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
     networks:
-      - velo-network
+      - db-net
 
-  # 3. Banco do Payment Finance
-  velo-postgres-payments:
+  # 3. Banco do Tracking & Telemetry Service (PostgreSQL dedicado)
+  velo-postgres-tracking:
     image: postgres:15-alpine
-    container_name: velo-postgres-payments
-    ports:
-      - "5434:5432"
+    container_name: velo-postgres-tracking
+    restart: unless-stopped
     environment:
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=password
-      - POSTGRES_DB=velo_payments
+      POSTGRES_USER: ${TRACKING_DB_USER:-velo_tracking_user}
+      POSTGRES_PASSWORD: ${TRACKING_DB_PASSWORD:-velo_tracking_pass}
+      POSTGRES_DB: ${TRACKING_DB_NAME:-velo_tracking}
     volumes:
-      - velo-payments-db-data:/var/lib/postgresql/data
+      - velo-tracking-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
     networks:
-      - velo-network
+      - db-net
 
-  # 4. Banco do Review Rating
-  velo-postgres-reviews:
-    image: postgres:15-alpine
-    container_name: velo-postgres-reviews
-    ports:
-      - "5435:5432"
-    environment:
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=password
-      - POSTGRES_DB=velo_reviews
-    volumes:
-      - velo-reviews-db-data:/var/lib/postgresql/data
-    networks:
-      - velo-network
-
-  # 5. Cache/Persistência do Tracking Telemetry (Redis Dedicado)
+  # 4. Cache/Geoespacial do Tracking & Telemetry Service (Redis dedicado)
   velo-redis-telemetry:
     image: redis:7-alpine
     container_name: velo-redis-telemetry
-    ports:
-      - "6379:6379"
+    restart: unless-stopped
     volumes:
       - velo-telemetry-cache-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
     networks:
-      - velo-network
+      - db-net
+
+  # 5. Banco do Payment & Finance Service
+  velo-postgres-payments:
+    image: postgres:15-alpine
+    container_name: velo-postgres-payments
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PAYMENTS_DB_USER:-velo_payments_user}
+      POSTGRES_PASSWORD: ${PAYMENTS_DB_PASSWORD:-velo_payments_pass}
+      POSTGRES_DB: ${PAYMENTS_DB_NAME:-velo_payments}
+    volumes:
+      - velo-payments-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    networks:
+      - db-net
 
   # ==========================================
-  # MICROSSERVIÇOS DA APLICAÇÃO
+  # MICROSSERVIÇOS DA APLICAÇÃO (internal-net + db-net)
   # ==========================================
 
-  # Trip Matching Service
+  # 1. Identity & Driver Service (PHP 8.4 / Laravel — IdP OIDC/JWT)
+  identity-driver:
+    build:
+      context: ../Velo-identity-driver-service
+      dockerfile: Dockerfile
+    container_name: velo-identity-driver
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      APP_URL: ${APP_URL:-http://localhost}
+      HASH_DRIVER: argon2id
+      JWT_ISSUER: ${JWT_ISSUER:-velo-identity}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-velo-ecosystem}
+      DB_CONNECTION: pgsql
+      DB_HOST: velo-postgres-identity
+      DB_PORT: 5432
+      DB_DATABASE: ${IDENTITY_DB_NAME:-velo_identity}
+      DB_USERNAME: ${IDENTITY_DB_USER:-velo_identity_user}
+      DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-velo_identity_pass}
+    volumes:
+      - velo-identity-keys:/var/www/html/storage/keys
+    depends_on:
+      velo-postgres-identity:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "php -r \"exit(@file_get_contents('http://127.0.0.1:8000/api/v1/auth/certs') ? 0 : 1);\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    networks:
+      - internal-net
+      - db-net
+
+  # 2. Trip Matching Service (NestJS / TypeScript / Prisma)
   trip-matching:
     build:
       context: ../Velo-trip-matching-service
       dockerfile: Dockerfile
     container_name: velo-trip-matching
-    ports:
-      - "3000:3000"
+    restart: unless-stopped
     environment:
-      - DATABASE_URL=postgresql://postgres:password@velo-postgres-trips:5432/velo_trips?schema=public
-      - PAYMENT_SERVICE_URL=http://payment-finance-service:8080/api/v1/payments/capture
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3000
+      DATABASE_URL: postgresql://${TRIPS_DB_USER:-velo_trips_user}:${TRIPS_DB_PASSWORD:-velo_trips_pass}@velo-postgres-trips:5432/${TRIPS_DB_NAME:-velo_trips}?schema=public
+      JWKS_URI: http://identity-driver:8000/api/v1/auth/certs
+      JWT_ISSUER: ${JWT_ISSUER:-velo-identity}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-velo-ecosystem}
+      PAYMENT_SERVICE_URL: http://payment-finance-service:8080/api/v1/payments/capture
+      TRACKING_SERVICE_URL: http://tracking-telemetry-service:3003
     depends_on:
-      - velo-postgres-trips
+      velo-postgres-trips:
+        condition: service_healthy
+      identity-driver:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/api/v1/pricing/zones').then(r => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
     networks:
-      - velo-network
+      - internal-net
+      - db-net
 
-  # Identity Driver Service
-  identity-driver:
-    build:
-      context: ../Velo-identity-driver-service 
-      dockerfile: Dockerfile
-    container_name: velo-php-identity
-    ports:
-      - "8001:8000"
-    environment:
-      - DB_HOST=velo-postgres-identity
-      - DB_PORT=5432
-      - DB_DATABASE=velo_identity
-      - DB_USERNAME=postgres
-      - DB_PASSWORD=password
-
-    command: php artisan serve --host=0.0.0.0 --port=8000
-    depends_on:
-      - velo-postgres-identity
-    networks:
-      - velo-network 
-
-  # Telemetry Service (Real Build)
+  # 3. Tracking & Telemetry Service (Fastify / TypeScript / WebSocket)
   tracking-telemetry-service:
     build:
       context: ../Velo-tracking-telemetry-service
       dockerfile: Dockerfile
     container_name: velo-tracking-telemetry
-    restart: always
+    restart: unless-stopped
     environment:
-      - PORT=3003
-      - NODE_ENV=development
-      - DATABASE_URL=postgresql://postgres:password@velo-postgres-identity:5432/velo_identity?schema=public
-      - REDIS_URL=redis://velo-redis-telemetry:6379
-      - JWT_SECRET=dummysecretforvalidation
-      - JWT_ISSUER=Laravel
-      - JWT_AUDIENCE=Velo
-      - PUBLIC_KEY_URL=http://identity-driver:8000/api/v1/auth/certs
-    ports:
-      - "3003:3003"
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3003
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgresql://${TRACKING_DB_USER:-velo_tracking_user}:${TRACKING_DB_PASSWORD:-velo_tracking_pass}@velo-postgres-tracking:5432/${TRACKING_DB_NAME:-velo_tracking}?schema=public
+      REDIS_URL: redis://velo-redis-telemetry:6379
+      JWT_SECRET: ${TRACKING_JWT_FALLBACK_SECRET:-unused-rs256-mode-placeholder}
+      JWT_ISSUER: ${JWT_ISSUER:-velo-identity}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-velo-ecosystem}
+      PUBLIC_KEY_URL: http://identity-driver:8000/api/v1/auth/public-key
     depends_on:
-      - velo-postgres-identity
-      - velo-redis-telemetry
+      velo-postgres-tracking:
+        condition: service_healthy
+      velo-redis-telemetry:
+        condition: service_healthy
+      identity-driver:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3003/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
     networks:
-      - velo-network
-    
-  # Payment Finance Service (Mock)
+      - internal-net
+      - db-net
+
+  # 4. Payment & Finance Service (Java 17 / Spring Boot)
   payment-finance-service:
-    image: alpine:latest
+    build:
+      context: ../Velo-payment-finance-service
+      dockerfile: Dockerfile
     container_name: velo-payment-finance
-    command: >
-      sh -c "while true; do echo -e 'HTTP/1.1 200 OK\nContent-Type: application/json\n\n{\"status\":\"Payment Mock Running\"}' | nc -l -p 8080; done"
+    restart: unless-stopped
     environment:
-      - DB_HOST=velo-postgres-payments
-      - DB_PORT=5432
-      - DB_DATABASE=velo_payments
+      SERVER_PORT: 8080
+      DB_HOST: velo-postgres-payments
+      DB_PORT: 5432
+      DB_NAME: ${PAYMENTS_DB_NAME:-velo_payments}
+      DB_USER: ${PAYMENTS_DB_USER:-velo_payments_user}
+      DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:-velo_payments_pass}
+      AUTH_VERIFY_URL: http://identity-driver:8000/api/v1/auth/verify
+      JWKS_URI: http://identity-driver:8000/api/v1/auth/certs
+      JWT_ISSUER: ${JWT_ISSUER:-velo-identity}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-velo-ecosystem}
     depends_on:
-      - velo-postgres-payments
+      velo-postgres-payments:
+        condition: service_healthy
+      identity-driver:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
     networks:
-      - velo-network
+      - internal-net
+      - db-net
 
-  # Review Rating Service (Mock)
-  review-rating-service:
-    image: node:20-alpine
-    container_name: velo-review-rating
-    command: node -e "const http = require('http'); http.createServer((req, res) => res.end('Review Mock Running')).listen(3000);"
-    environment:
-      - DB_HOST=velo-postgres-reviews
-      - DB_PORT=5432
-      - DB_DATABASE=velo_reviews
-    depends_on:
-      - velo-postgres-reviews
-    networks:
-      - velo-network
+  # ==========================================
+  # API GATEWAY PERIMETRAL (public-net + internal-net)
+  # ==========================================
 
-  # Gateway Nginx
   nginx-gateway:
     image: nginx:1.25-alpine
     container_name: velo-nginx
+    restart: unless-stopped
     ports:
-      - "80:80"
+      - "${GATEWAY_PORT:-80}:80"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
-      - trip-matching
-      - identity-driver
-      - tracking-telemetry-service
-      - payment-finance-service
-      - review-rating-service
+      identity-driver:
+        condition: service_healthy
+      trip-matching:
+        condition: service_started
+      tracking-telemetry-service:
+        condition: service_started
+      payment-finance-service:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
     networks:
-      - velo-network
+      - public-net
+      - internal-net
 
 volumes:
   velo-identity-db-data:
+  velo-identity-keys:
   velo-trips-db-data:
-  velo-payments-db-data:
-  velo-reviews-db-data:
+  velo-tracking-db-data:
   velo-telemetry-cache-data:
+  velo-payments-db-data:
 
 networks:
-  velo-network:
+  public-net:
     driver: bridge
+  internal-net:
+    driver: bridge
+  db-net:
+    driver: bridge
+    internal: true
